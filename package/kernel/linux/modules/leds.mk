@@ -317,6 +317,23 @@ endef
 $(eval $(call KernelPackage,input-leds))
 
 
+define KernelPackage/leds-lp50xx
+  SUBMENU:=$(LEDS_MENU)
+  TITLE:=LED driver for LP50XX controllers
+  DEPENDS:=+kmod-i2c-core
+  KCONFIG:=CONFIG_LEDS_LP50XX
+  FILES:=$(LINUX_DIR)/drivers/leds/leds-lp50xx.ko
+  AUTOLOAD:=$(call AutoLoad,60,leds-lp50xx,1)
+endef
+
+define KernelPackage/leds-lp50xx/description
+ This option enables support for Texas Instruments LP50XX
+ LED controllers.
+endef
+
+$(eval $(call KernelPackage,leds-lp50xx))
+
+
 define KernelPackage/leds-lp55xx-common
   SUBMENU:=$(LEDS_MENU)
   TITLE:=LED common driver for LP5521/LP5523/LP55231/LP5562 controllers
