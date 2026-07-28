@@ -114,13 +114,6 @@
 		};
 	};
 
-	sfp: sfp {
-		compatible = "sff,sfp";
-		i2c-bus = <&blsp1_i2c6>;
-		mod-def0-gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
-		tx-disable-gpios = <&tlmm 59 GPIO_ACTIVE_HIGH>;
-		tx-fault-gpios = <&tlmm 62 GPIO_ACTIVE_HIGH>;
-	};
 };
 
 &tlmm {
@@ -139,7 +132,7 @@
 	};
 
 	button_pins: button-pins {
-		pins = "gpio57";
+		pins = "gpio57", "gpio67";
 		function = "gpio";
 		drive-strength = <8>;
 		bias-pull-up;
@@ -174,6 +167,22 @@
 			drive-strength = <8>;
 			bias-pull-down;
 			output-low;
+		};
+
+		sfp_tx_fault {
+			pins = "gpio62";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-up;
+			input-enable;
+		};
+
+		sfp_mod_present {
+			pins = "gpio34";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-up;
+			input-enable;
 		};
 	};
 };
@@ -498,11 +507,15 @@
 
 &switch {
 	status = "okay";
+
+	pinctrl-0 = <&uniphy_pins>;
+	pinctrl-names = "default";
+
 	switch_lan_bmp = <(ESS_PORT2 | ESS_PORT3 | ESS_PORT4 | ESS_PORT5 | ESS_PORT6)>;
 	switch_wan_bmp = <ESS_PORT1>;
 	switch_mac_mode = <MAC_MODE_PSGMII>;
 	switch_mac_mode1 = <MAC_MODE_DISABLED>;
-	switch_mac_mode2 = <MAC_MODE_DISABLED>;
+	switch_mac_mode2 = <MAC_MODE_10GBASE_R>;
 
 	qcom,port_phyinfo {
 		port@1 {
@@ -528,6 +541,16 @@
 		port@5 {
 			port_id = <5>;
 			phy_address = <4>;
+		};
+
+		sfp: port@6 {
+			port_id = <6>;
+			phy_address = <30>;
+			phy_i2c_address = <30>;
+			phy-i2c-mode;
+			media-type = "sfp";
+			sfp_tx_dis_pin = <&tlmm 59 GPIO_ACTIVE_HIGH>;
+			sfp_mod_present_pin = <&tlmm 34 GPIO_ACTIVE_LOW>;
 		};
 	};
 };
@@ -563,14 +586,9 @@
 };
 
 &dp6_syn {
-	status = "disabled";
-	pinctrl-0 = <&uniphy_pins>;
-	pinctrl-names = "default";
-	qcom,mactype = <1>;
-	phy-mode = "10gbase-r";
-	sfp = <&sfp>;
-	managed = "in-band-status";
-	label = "10g";
+	status = "okay";
+	phy-handle = <&sfp>;
+	label = "10g-sfp";
 };
 
 &edma {
