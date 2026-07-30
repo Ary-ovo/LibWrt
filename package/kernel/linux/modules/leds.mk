@@ -183,6 +183,23 @@ endef
 $(eval $(call KernelPackage,leds-ktd202x))
 
 
+define KernelPackage/leds-aw21024
+  SUBMENU:=$(LEDS_MENU)
+  TITLE:=LED support for Awinic AW21024
+  DEPENDS:=+kmod-i2c-core +kmod-regmap-i2c
+  KCONFIG:=CONFIG_LEDS_AW21024
+  FILES:=$(LINUX_DIR)/drivers/leds/leds-aw21024.ko
+  AUTOLOAD:=$(call AutoLoad,60,leds-aw21024,1)
+endef
+
+define KernelPackage/leds-aw21024/description
+  This option enables support for the Awinic AW21024 24-channel
+  LED controller.
+endef
+
+$(eval $(call KernelPackage,leds-aw21024))
+
+
 define KernelPackage/leds-mlxcpld
   SUBMENU:=$(LEDS_MENU)
   TITLE:=LED support for the Mellanox boards

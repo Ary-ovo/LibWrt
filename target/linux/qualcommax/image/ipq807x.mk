@@ -145,7 +145,7 @@ define Device/cradlepoint_e320
 	DEVICE_DTS_CONFIG := config@hk07
 	KERNEL_SIZE := 6144k
 	SOC := ipq8072
-	DEVICE_PACKAGES := kmod-fs-f2fs f2fs-tools kmod-leds-lp50xx kmod-sfp ipq-wifi-cradlepoint_e320
+	DEVICE_PACKAGES := kmod-fs-f2fs f2fs-tools kmod-leds-aw21024 kmod-sfp ipq-wifi-cradlepoint_e320
 endef
 TARGET_DEVICES += cradlepoint_e320
 

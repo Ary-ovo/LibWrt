@@ -197,9 +197,9 @@
 	pinctrl-0 = <&i2c_pins>;
 	pinctrl-names = "default";
 
-	led-controller@28 {
-		compatible = "ti,lp5024";
-		reg = <0x28>;
+	led-controller@30 {
+		compatible = "awinic,aw21024";
+		reg = <0x30>;
 		pinctrl-0 = <&led_enable_pins>;
 		pinctrl-names = "default";
 		enable-gpios = <&tlmm 7 GPIO_ACTIVE_HIGH>;
@@ -207,195 +207,124 @@
 		#address-cells = <1>;
 		#size-cells = <0>;
 
-		multi-led@0 {
-			#address-cells = <1>;
-			#size-cells = <0>;
+		led@0 {
 			reg = <0>;
-			color = <LED_COLOR_ID_RGB>;
-			function = LED_FUNCTION_STATUS;
-
-			led@0 {
-				reg = <0>;
-				color = <LED_COLOR_ID_RED>;
-			};
-
-			led@1 {
-				reg = <1>;
-				color = <LED_COLOR_ID_GREEN>;
-			};
-
-			led@2 {
-				reg = <2>;
-				color = <LED_COLOR_ID_BLUE>;
-			};
+			label = "aw21024:ch0";
 		};
 
-		multi-led@1 {
-			#address-cells = <1>;
-			#size-cells = <0>;
+		led@1 {
 			reg = <1>;
-			color = <LED_COLOR_ID_RGB>;
-			function = LED_FUNCTION_STATUS;
-			function-enumerator = <1>;
-
-			led@0 {
-				reg = <0>;
-				color = <LED_COLOR_ID_RED>;
-			};
-
-			led@1 {
-				reg = <1>;
-				color = <LED_COLOR_ID_GREEN>;
-			};
-
-			led@2 {
-				reg = <2>;
-				color = <LED_COLOR_ID_BLUE>;
-			};
+			label = "aw21024:ch1";
 		};
 
-		multi-led@2 {
-			#address-cells = <1>;
-			#size-cells = <0>;
+		led@2 {
 			reg = <2>;
-			color = <LED_COLOR_ID_RGB>;
-			function = LED_FUNCTION_STATUS;
-			function-enumerator = <2>;
-
-			led@0 {
-				reg = <0>;
-				color = <LED_COLOR_ID_RED>;
-			};
-
-			led@1 {
-				reg = <1>;
-				color = <LED_COLOR_ID_GREEN>;
-			};
-
-			led@2 {
-				reg = <2>;
-				color = <LED_COLOR_ID_BLUE>;
-			};
+			label = "aw21024:ch2";
 		};
 
-		multi-led@3 {
-			#address-cells = <1>;
-			#size-cells = <0>;
+		led@3 {
 			reg = <3>;
-			color = <LED_COLOR_ID_RGB>;
-			function = LED_FUNCTION_STATUS;
-			function-enumerator = <3>;
-
-			led@0 {
-				reg = <0>;
-				color = <LED_COLOR_ID_RED>;
-			};
-
-			led@1 {
-				reg = <1>;
-				color = <LED_COLOR_ID_GREEN>;
-			};
-
-			led@2 {
-				reg = <2>;
-				color = <LED_COLOR_ID_BLUE>;
-			};
+			label = "aw21024:ch3";
 		};
 
-		multi-led@4 {
-			#address-cells = <1>;
-			#size-cells = <0>;
+		led@4 {
 			reg = <4>;
-			color = <LED_COLOR_ID_RGB>;
-			function = LED_FUNCTION_STATUS;
-			function-enumerator = <4>;
-
-			led@0 {
-				reg = <0>;
-				color = <LED_COLOR_ID_RED>;
-			};
-
-			led@1 {
-				reg = <1>;
-				color = <LED_COLOR_ID_GREEN>;
-			};
-
-			led@2 {
-				reg = <2>;
-				color = <LED_COLOR_ID_BLUE>;
-			};
+			label = "aw21024:ch4";
 		};
 
-		multi-led@5 {
-			#address-cells = <1>;
-			#size-cells = <0>;
+		led@5 {
 			reg = <5>;
-			color = <LED_COLOR_ID_RGB>;
-			function = LED_FUNCTION_STATUS;
-			function-enumerator = <5>;
-
-			led@0 {
-				reg = <0>;
-				color = <LED_COLOR_ID_RED>;
-			};
-
-			led@1 {
-				reg = <1>;
-				color = <LED_COLOR_ID_GREEN>;
-			};
-
-			led@2 {
-				reg = <2>;
-				color = <LED_COLOR_ID_BLUE>;
-			};
+			label = "aw21024:ch5";
 		};
 
-		multi-led@6 {
-			#address-cells = <1>;
-			#size-cells = <0>;
+		led@6 {
 			reg = <6>;
-			color = <LED_COLOR_ID_RGB>;
-			function = LED_FUNCTION_STATUS;
-			function-enumerator = <6>;
-
-			led@0 {
-				reg = <0>;
-				color = <LED_COLOR_ID_RED>;
-			};
-
-			led@1 {
-				reg = <1>;
-				color = <LED_COLOR_ID_GREEN>;
-			};
-
-			led@2 {
-				reg = <2>;
-				color = <LED_COLOR_ID_BLUE>;
-			};
+			label = "aw21024:ch6";
 		};
 
-		multi-led@7 {
-			#address-cells = <1>;
-			#size-cells = <0>;
+		led@7 {
 			reg = <7>;
-			color = <LED_COLOR_ID_RGB>;
-			function = LED_FUNCTION_STATUS;
-			function-enumerator = <7>;
+			label = "aw21024:ch7";
+		};
 
-			led@0 {
-				reg = <0>;
-				color = <LED_COLOR_ID_RED>;
-			};
+		led@8 {
+			reg = <8>;
+			label = "aw21024:ch8";
+		};
 
-			led@1 {
-				reg = <1>;
-				color = <LED_COLOR_ID_GREEN>;
-			};
+		led@9 {
+			reg = <9>;
+			label = "aw21024:ch9";
+		};
 
-			led@2 {
-				reg = <2>;
-				color = <LED_COLOR_ID_BLUE>;
-			};
+		led@10 {
+			reg = <10>;
+			label = "aw21024:ch10";
+		};
+
+		led@11 {
+			reg = <11>;
+			label = "aw21024:ch11";
+		};
+
+		led@12 {
+			reg = <12>;
+			label = "aw21024:ch12";
+		};
+
+		led@13 {
+			reg = <13>;
+			label = "aw21024:ch13";
+		};
+
+		led@14 {
+			reg = <14>;
+			label = "aw21024:ch14";
+		};
+
+		led@15 {
+			reg = <15>;
+			label = "aw21024:ch15";
+		};
+
+		led@16 {
+			reg = <16>;
+			label = "aw21024:ch16";
+		};
+
+		led@17 {
+			reg = <17>;
+			label = "aw21024:ch17";
+		};
+
+		led@18 {
+			reg = <18>;
+			label = "aw21024:ch18";
+		};
+
+		led@19 {
+			reg = <19>;
+			label = "aw21024:ch19";
+		};
+
+		led@20 {
+			reg = <20>;
+			label = "aw21024:ch20";
+		};
+
+		led@21 {
+			reg = <21>;
+			label = "aw21024:ch21";
+		};
+
+		led@22 {
+			reg = <22>;
+			label = "aw21024:ch22";
+		};
+
+		led@23 {
+			reg = <23>;
+			label = "aw21024:ch23";
 		};
 	};
 };
