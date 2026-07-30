@@ -373,6 +373,33 @@ define Device/netgear_wax630
 endef
 TARGET_DEVICES += netgear_wax630
 
+define Device/oppo_ckb01
+	$(call Device/FitImage)
+
+	DEVICE_VENDOR := OPPO
+	DEVICE_MODEL := CKB01
+	DEVICE_VARIANT := 64M NOR
+
+	DEVICE_DTS := ipq8072-ckb01
+	DEVICE_DTS_CONFIG := config@hk09
+	SOC := ipq8072
+
+	KERNEL_SIZE := 12288k
+	IMAGE_SIZE := 61440k
+
+	IMAGE/sysupgrade.bin := \
+		append-kernel | \
+		pad-to $$$$(KERNEL_SIZE) | \
+		append-rootfs | \
+		pad-rootfs | \
+		check-size | \
+		append-metadata
+
+	DEVICE_PACKAGES := \
+		ipq-wifi-oppo_ckb01
+endef
+TARGET_DEVICES += oppo_ckb01
+
 define Device/prpl_haze
 	$(call Device/FitImage)
 	$(call Device/EmmcImage)

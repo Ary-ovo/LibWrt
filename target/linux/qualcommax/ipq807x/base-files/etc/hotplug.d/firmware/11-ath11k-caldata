@@ -56,6 +56,9 @@ case "$FIRMWARE" in
 	cradlepoint,e320)
 		caldata_extract "0:art" 0x1000 0x20000
 		;;
+	oppo,ckb01)
+		caldata_extract "0:ART" 0x1000 0x20000
+		;;
 	prpl,haze|\
 	spectrum,sax1v1k|\
 	verizon,cr1000a)
