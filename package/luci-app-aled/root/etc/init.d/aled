@@ -1,0 +1,248 @@
+#!/bin/sh /etc/rc.common
+
+START=98
+USE_PROCD=1
+
+STATE_FILE="/var/run/aled.state"
+ALED_TARGET_SEEN=0
+ALED_NETDEV_LINK=0
+ALED_NETDEV_TX=0
+ALED_NETDEV_RX=0
+
+write_attr() {
+	local led="$1"
+	local attr="$2"
+	local value="$3"
+	local path="/sys/class/leds/$led/$attr"
+
+	[ -e "$path" ] || return 1
+	printf '%s' "$value" > "$path"
+}
+
+has_word() {
+	local needle="$1"
+	shift
+
+	for word in $*; do
+		[ "$word" = "$needle" ] && return 0
+	done
+
+	return 1
+}
+
+set_event_mode_flag() {
+	local mode="$1"
+
+	case "$mode" in
+		link)
+			ALED_NETDEV_LINK=1
+			;;
+		tx)
+			ALED_NETDEV_TX=1
+			;;
+		rx)
+			ALED_NETDEV_RX=1
+			;;
+	esac
+}
+
+stop_led() {
+	local led="$1"
+
+	[ -n "$led" ] || return 0
+	[ -d "/sys/class/leds/$led" ] || return 0
+
+	logger -t aled "stop $led"
+	write_attr "$led" trigger none
+	write_attr "$led" brightness 0
+}
+
+remember_led() {
+	local led="$1"
+
+	[ -n "$led" ] || return 0
+	echo "$led" >> "$STATE_FILE"
+}
+
+stop_known_leds() {
+	local led
+
+	[ -r "$STATE_FILE" ] || return 0
+
+	while read -r led; do
+		stop_led "$led"
+	done < "$STATE_FILE"
+
+	rm -f "$STATE_FILE"
+}
+
+has_trigger() {
+	local led="$1"
+	local trigger="$2"
+	local path="/sys/class/leds/$led/trigger"
+
+	[ -r "$path" ] || return 1
+	grep -qw "$trigger" "$path"
+}
+
+apply_target() {
+	local name="$1"
+	local mode="$2"
+	local brightness="$3"
+	local repeat="$4"
+	local event_trigger="$5"
+	local event_device="$6"
+	local event_mode="$7"
+	local delay_on="$8"
+	local delay_off="$9"
+	local p0_brightness p0_time p1_brightness p1_time
+	local p2_brightness p2_time p3_brightness p3_time
+	local pattern section="${10}"
+
+	[ -n "$name" ] || return 0
+	[ -d "/sys/class/leds/$name" ] || return 0
+
+	remember_led "$name"
+	logger -t aled "apply $mode to $name"
+
+	case "$mode" in
+		off)
+			stop_led "$name"
+			;;
+		steady)
+			write_attr "$name" trigger none
+			write_attr "$name" brightness "$brightness"
+			;;
+		pattern)
+			has_trigger "$name" pattern || return 0
+
+			config_get p0_brightness "$section" p0_brightness 0
+			config_get p0_time "$section" p0_time 1000
+			config_get p1_brightness "$section" p1_brightness 255
+			config_get p1_time "$section" p1_time 500
+			config_get p2_brightness "$section" p2_brightness 0
+			config_get p2_time "$section" p2_time 1000
+			config_get p3_brightness "$section" p3_brightness 0
+			config_get p3_time "$section" p3_time 500
+
+			pattern="$p0_brightness $p0_time $p1_brightness $p1_time $p2_brightness $p2_time $p3_brightness $p3_time"
+
+			write_attr "$name" trigger pattern
+			write_attr "$name" repeat "$repeat"
+			write_attr "$name" hw_pattern "$pattern"
+			;;
+		event)
+			[ -n "$event_trigger" ] || return 0
+			has_trigger "$name" "$event_trigger" || return 0
+
+			write_attr "$name" trigger "$event_trigger"
+
+			case "$event_trigger" in
+				timer)
+					write_attr "$name" delay_on "$delay_on"
+					write_attr "$name" delay_off "$delay_off"
+					;;
+				netdev)
+					write_attr "$name" device_name "$event_device"
+					ALED_NETDEV_LINK=0
+					ALED_NETDEV_TX=0
+					ALED_NETDEV_RX=0
+					config_list_foreach "$section" event_mode set_event_mode_flag
+					[ -n "$event_mode" ] && has_word link $event_mode && ALED_NETDEV_LINK=1
+					[ -n "$event_mode" ] && has_word tx $event_mode && ALED_NETDEV_TX=1
+					[ -n "$event_mode" ] && has_word rx $event_mode && ALED_NETDEV_RX=1
+					write_attr "$name" link "$ALED_NETDEV_LINK"
+					write_attr "$name" tx "$ALED_NETDEV_TX"
+					write_attr "$name" rx "$ALED_NETDEV_RX"
+					;;
+			esac
+			;;
+	esac
+}
+
+apply_list_target() {
+	local name="$1"
+	shift
+
+	ALED_TARGET_SEEN=1
+	apply_target "$name" "$@"
+}
+
+stop_list_target() {
+	local name="$1"
+
+	ALED_TARGET_SEEN=1
+	stop_led "$name"
+}
+
+apply_led() {
+	local section="$1"
+	local enabled name mode brightness repeat leds legacy_name
+	local event_trigger event_device event_mode delay_on delay_off
+	local p0_brightness p0_time p1_brightness p1_time
+	local p2_brightness p2_time p3_brightness p3_time
+	local pattern
+
+	config_get_bool enabled "$section" enabled 0
+
+	config_get name "$section" name
+	config_get mode "$section" mode pattern
+	config_get brightness "$section" brightness 255
+	config_get repeat "$section" repeat -1
+	config_get event_trigger "$section" event_trigger none
+	config_get event_device "$section" event_device
+	config_get event_mode "$section" event_mode "link tx rx"
+	config_get delay_on "$section" delay_on 500
+	config_get delay_off "$section" delay_off 500
+	config_get leds "$section" leds
+
+	if [ "$enabled" -ne 1 ]; then
+		ALED_TARGET_SEEN=0
+		config_list_foreach "$section" leds stop_list_target
+		if [ "$ALED_TARGET_SEEN" -eq 0 ]; then
+			for legacy_name in $leds; do
+				stop_list_target "$legacy_name"
+			done
+		fi
+		[ "$ALED_TARGET_SEEN" -eq 0 ] && stop_led "$name"
+		return 0
+	fi
+
+	ALED_TARGET_SEEN=0
+	config_list_foreach "$section" leds apply_list_target \
+		"$mode" "$brightness" "$repeat" "$event_trigger" \
+		"$event_device" "$event_mode" "$delay_on" "$delay_off" \
+		"$section"
+
+	if [ "$ALED_TARGET_SEEN" -eq 0 ]; then
+		for legacy_name in $leds; do
+			apply_list_target "$legacy_name" "$mode" "$brightness" "$repeat" \
+				"$event_trigger" "$event_device" "$event_mode" \
+				"$delay_on" "$delay_off" "$section"
+		done
+	fi
+
+	[ "$ALED_TARGET_SEEN" -eq 0 ] && apply_target "$name" "$mode" \
+		"$brightness" "$repeat" "$event_trigger" "$event_device" \
+		"$event_mode" "$delay_on" "$delay_off" "$section"
+}
+
+start_service() {
+	stop_known_leds
+	: > "$STATE_FILE"
+	config_load aled
+	config_foreach apply_led led
+	sort -u "$STATE_FILE" -o "$STATE_FILE"
+}
+
+reload_service() {
+	start_service
+}
+
+stop_service() {
+	stop_known_leds
+}
+
+service_triggers() {
+	procd_add_reload_trigger aled
+}

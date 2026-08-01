@@ -1,0 +1,318 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Lin Xiaoyan <linxiaoyan@example.com>
+Date: Sat, 1 Aug 2026 00:00:00 +0800
+Subject: [PATCH] tools/leds: add ALED hardware pattern helper
+
+Add a small LED userspace helper based on led_hw_brightness_mon.
+It keeps the original hardware brightness monitor behaviour and can
+optionally configure the Linux pattern trigger hw_pattern attribute for
+LED drivers with hardware pattern support.
+
+Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
+---
+ tools/leds/Makefile |   4 +-
+ tools/leds/ALED.c   | 282 ++++++++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 284 insertions(+), 2 deletions(-)
+ create mode 100644 tools/leds/ALED.c
+
+--- a/tools/leds/Makefile
++++ b/tools/leds/Makefile
+@@ -3,11 +3,11 @@
+ 
+ CFLAGS = -Wall -Wextra -g -I../../include/uapi
+ 
+-all: uledmon led_hw_brightness_mon
++all: uledmon led_hw_brightness_mon ALED
+ %: %.c
+ 	$(CC) $(CFLAGS) -o $@ $^
+ 
+ clean:
+-	$(RM) uledmon led_hw_brightness_mon
++	$(RM) uledmon led_hw_brightness_mon ALED
+ 
+ .PHONY: all clean
+--- /dev/null
++++ b/tools/leds/ALED.c
+@@ -0,0 +1,282 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * ALED.c
++ *
++ * This program is based on led_hw_brightness_mon.  It monitors LED
++ * brightness level changes having their origin in hardware/firmware and can
++ * optionally configure the Linux pattern trigger hw_pattern interface for
++ * hardware breathing/PWM-capable LED drivers.
++ *
++ * Usage:
++ *   ALED <device-name>
++ *   ALED <device-name> --pattern <b0> <t0> <b1> <t1> <b2> <t2> <b3> <t3>
++ *   ALED <device-name> --repeat <n> --pattern <b0> <t0> <b1> <t1> <b2> <t2> <b3> <t3>
++ *   ALED <device-name> --stop
++ *
++ * <device-name> is the name of the LED class device.  The pattern values are
++ * the same brightness/time tuples accepted by
++ * /sys/class/leds/<device-name>/hw_pattern.  Time values are milliseconds.
++ */
++
++#include <errno.h>
++#include <fcntl.h>
++#include <poll.h>
++#include <stdbool.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <time.h>
++#include <unistd.h>
++
++#include <linux/uleds.h>
++
++#define ALED_SYSFS_PATH_MAX	(LED_MAX_NAME_SIZE + 64)
++#define ALED_PATTERN_ARGS	8
++
++static void usage(const char *prog)
++{
++	fprintf(stderr,
++		"Usage:\n"
++		"  %s <device-name>\n"
++		"  %s <device-name> --pattern <b0> <t0> <b1> <t1> <b2> <t2> <b3> <t3>\n"
++		"  %s <device-name> --repeat <n> --pattern <b0> <t0> <b1> <t1> <b2> <t2> <b3> <t3>\n"
++		"  %s <device-name> --stop\n",
++		prog, prog, prog, prog);
++}
++
++static int build_led_path(char *path, size_t path_len, const char *led,
++			  const char *attr)
++{
++	int ret;
++
++	ret = snprintf(path, path_len, "/sys/class/leds/%s/%s", led, attr);
++	if (ret < 0 || (size_t)ret >= path_len) {
++		fprintf(stderr, "LED sysfs path is too long\n");
++		return -1;
++	}
++
++	return 0;
++}
++
++static int write_attr(const char *led, const char *attr, const char *value)
++{
++	char path[ALED_SYSFS_PATH_MAX];
++	int fd;
++	ssize_t len;
++	ssize_t ret;
++
++	if (build_led_path(path, sizeof(path), led, attr))
++		return -1;
++
++	fd = open(path, O_WRONLY);
++	if (fd == -1) {
++		fprintf(stderr, "Failed to open %s: %s\n", path,
++			strerror(errno));
++		return -1;
++	}
++
++	len = strlen(value);
++	ret = write(fd, value, len);
++	if (ret != len) {
++		fprintf(stderr, "Failed to write %s to %s: %s\n", value, path,
++			ret < 0 ? strerror(errno) : "short write");
++		close(fd);
++		return -1;
++	}
++
++	close(fd);
++
++	return 0;
++}
++
++static int parse_int(const char *arg, int *value)
++{
++	char *end;
++	long parsed;
++
++	errno = 0;
++	parsed = strtol(arg, &end, 10);
++	if (errno || *end != '\0') {
++		fprintf(stderr, "Invalid integer: %s\n", arg);
++		return -1;
++	}
++
++	*value = parsed;
++
++	return 0;
++}
++
++static bool trigger_has_pattern(const char *led)
++{
++	char path[ALED_SYSFS_PATH_MAX];
++	char buf[1024];
++	int fd;
++	ssize_t ret;
++
++	if (build_led_path(path, sizeof(path), led, "trigger"))
++		return false;
++
++	fd = open(path, O_RDONLY);
++	if (fd == -1)
++		return false;
++
++	ret = read(fd, buf, sizeof(buf) - 1);
++	close(fd);
++	if (ret <= 0)
++		return false;
++
++	buf[ret] = '\0';
++
++	return strstr(buf, "pattern") != NULL;
++}
++
++static int configure_pattern(const char *led, const char *pattern,
++			     int repeat)
++{
++	char repeat_buf[32];
++
++	if (!trigger_has_pattern(led)) {
++		fprintf(stderr, "LED %s does not expose the pattern trigger\n",
++			led);
++		return -1;
++	}
++
++	if (write_attr(led, "trigger", "pattern"))
++		return -1;
++
++	snprintf(repeat_buf, sizeof(repeat_buf), "%d", repeat);
++	if (write_attr(led, "repeat", repeat_buf))
++		return -1;
++
++	if (write_attr(led, "hw_pattern", pattern))
++		return -1;
++
++	return 0;
++}
++
++static int stop_pattern(const char *led)
++{
++	if (write_attr(led, "trigger", "none"))
++		return -1;
++
++	return write_attr(led, "brightness", "0");
++}
++
++static int monitor_hw_brightness(const char *led)
++{
++	char brightness_file_path[ALED_SYSFS_PATH_MAX];
++	struct pollfd pollfd;
++	struct timespec ts;
++	char buf[11];
++	int fd, ret;
++
++	if (build_led_path(brightness_file_path, sizeof(brightness_file_path),
++			   led, "brightness_hw_changed"))
++		return 1;
++
++	fd = open(brightness_file_path, O_RDONLY);
++	if (fd == -1) {
++		printf("Failed to open %s file\n", brightness_file_path);
++		return 1;
++	}
++
++	/*
++	 * read may fail if no hw brightness change has occurred so far, but it
++	 * is required to avoid spurious poll notifications in the opposite case.
++	 */
++	read(fd, buf, sizeof(buf));
++
++	pollfd.fd = fd;
++	pollfd.events = POLLPRI;
++
++	while (1) {
++		ret = poll(&pollfd, 1, -1);
++		if (ret == -1) {
++			printf("Failed to poll %s file (%d)\n",
++			       brightness_file_path, ret);
++			ret = 1;
++			break;
++		}
++
++		clock_gettime(CLOCK_MONOTONIC, &ts);
++
++		ret = read(fd, buf, sizeof(buf));
++		if (ret < 0)
++			break;
++
++		ret = lseek(pollfd.fd, 0, SEEK_SET);
++		if (ret < 0) {
++			printf("lseek failed (%d)\n", ret);
++			break;
++		}
++
++		printf("[%ld.%09ld] %d\n", ts.tv_sec, ts.tv_nsec, atoi(buf));
++	}
++
++	close(fd);
++
++	return ret;
++}
++
++int main(int argc, char const *argv[])
++{
++	char pattern[128];
++	const char *led;
++	int repeat = -1;
++	int i;
++
++	if (argc < 2) {
++		usage(argv[0]);
++		return 1;
++	}
++
++	led = argv[1];
++
++	for (i = 2; i < argc; i++) {
++		if (!strcmp(argv[i], "--repeat")) {
++			if (++i >= argc || parse_int(argv[i], &repeat)) {
++				usage(argv[0]);
++				return 1;
++			}
++		} else if (!strcmp(argv[i], "--pattern")) {
++			int ret;
++
++			if (argc - i - 1 != ALED_PATTERN_ARGS) {
++				usage(argv[0]);
++				return 1;
++			}
++
++			ret = snprintf(pattern, sizeof(pattern),
++				       "%s %s %s %s %s %s %s %s",
++				       argv[i + 1], argv[i + 2],
++				       argv[i + 3], argv[i + 4],
++				       argv[i + 5], argv[i + 6],
++				       argv[i + 7], argv[i + 8]);
++			if (ret < 0 || (size_t)ret >= sizeof(pattern)) {
++				fprintf(stderr, "Pattern is too long\n");
++				return 1;
++			}
++
++			for (i++; i < argc; i++) {
++				int unused;
++
++				if (parse_int(argv[i], &unused)) {
++					usage(argv[0]);
++					return 1;
++				}
++			}
++
++			if (configure_pattern(led, pattern, repeat))
++				return 1;
++
++			break;
++		} else if (!strcmp(argv[i], "--stop")) {
++			return stop_pattern(led) ? 1 : 0;
++		} else {
++			usage(argv[0]);
++			return 1;
++		}
++	}
++
++	return monitor_hw_brightness(led);
++}

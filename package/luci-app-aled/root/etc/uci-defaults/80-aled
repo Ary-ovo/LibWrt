@@ -1,0 +1,8 @@
+#!/bin/sh
+
+[ -x /etc/init.d/aled ] || exit 0
+
+/etc/init.d/aled enable
+/etc/init.d/aled start
+
+exit 0

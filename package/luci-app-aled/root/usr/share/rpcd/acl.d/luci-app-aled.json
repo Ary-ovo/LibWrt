@@ -1,0 +1,25 @@
+{
+	"luci-app-aled": {
+		"description": "Grant access to the ALED configuration",
+		"read": {
+			"uci": [
+				"aled"
+			],
+			"file": {
+				"/sys/class/leds": [
+					"list"
+				]
+			},
+			"ubus": {
+				"file": [
+					"list"
+				]
+			}
+		},
+		"write": {
+			"uci": [
+				"aled"
+			]
+		}
+	}
+}

@@ -232,7 +232,7 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	struct gpio_desc *hwen;
 +	struct regulator *vled;
 +	u32 num_leds;
-+	struct aw21024_led *pattern_led;
++	u32 pattern_leds;
 +	struct aw21024_led leds[] __counted_by(num_leds);
 +};
 +
@@ -279,6 +279,24 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	return best;
 +}
 +
++static void aw21024_pattern_masks(struct aw21024 *chip, u8 *groups, u8 color[3])
++{
++	u32 led;
++
++	*groups = 0;
++	color[0] = 0;
++	color[1] = 0;
++	color[2] = 0;
++
++	for (led = 0; led < AW21024_NUM_CHANNELS; led++) {
++		if (!(chip->pattern_leds & BIT(led)))
++			continue;
++
++		*groups |= BIT(led / AW21024_PATTERN_GROUP_SIZE);
++		color[led % AW21024_PATTERN_GROUP_SIZE] = AW21024_MAX_BRIGHTNESS;
++	}
++}
++
 +static int aw21024_pattern_disable(struct aw21024 *chip)
 +{
 +	int ret;
@@ -295,9 +313,44 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	if (ret)
 +		return ret;
 +
-+	chip->pattern_led = NULL;
++	chip->pattern_leds = 0;
 +
 +	return 0;
++}
++
++static int aw21024_pattern_update_selection(struct aw21024 *chip)
++{
++	u8 color[AW21024_PATTERN_GROUP_SIZE];
++	u8 groups;
++	int ret;
++
++	if (!chip->pattern_leds)
++		return aw21024_pattern_disable(chip);
++
++	aw21024_pattern_masks(chip, &groups, color);
++
++	ret = regmap_write(chip->regmap, AW21024_REG_PATGO, 0x00);
++	if (ret)
++		return ret;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_GCFG0, groups);
++	if (ret)
++		return ret;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_GCOLR, color[0]);
++	if (ret)
++		return ret;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_GCOLG, color[1]);
++	if (ret)
++		return ret;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_GCOLB, color[2]);
++	if (ret)
++		return ret;
++
++	return regmap_write(chip->regmap, AW21024_REG_PATGO,
++			    AW21024_PATTERN_GO_RUN);
 +}
 +
 +static int aw21024_brightness_set(struct led_classdev *cdev,
@@ -309,8 +362,9 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +
 +	mutex_lock(&chip->mutex);
 +
-+	if (chip->pattern_led == led) {
-+		ret = aw21024_pattern_disable(chip);
++	if (chip->pattern_leds & BIT(led->num)) {
++		chip->pattern_leds &= ~BIT(led->num);
++		ret = aw21024_pattern_update_selection(chip);
 +		if (ret)
 +			goto out_unlock;
 +	}
@@ -341,10 +395,8 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +
 +	mutex_lock(&chip->mutex);
 +
-+	if (chip->pattern_led == led)
-+		ret = aw21024_pattern_disable(chip);
-+	else
-+		ret = 0;
++	chip->pattern_leds &= ~BIT(led->num);
++	ret = aw21024_pattern_update_selection(chip);
 +
 +	mutex_unlock(&chip->mutex);
 +
@@ -359,9 +411,8 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	struct aw21024 *chip = led->chip;
 +	u8 rise, on, fall, off;
 +	u8 high, low;
-+	u8 color[AW21024_PATTERN_GROUP_SIZE] = {};
-+	u32 group = led->num / AW21024_PATTERN_GROUP_SIZE;
-+	u32 component = led->num % AW21024_PATTERN_GROUP_SIZE;
++	u8 color[AW21024_PATTERN_GROUP_SIZE];
++	u8 groups;
 +	u32 rpt;
 +	int ret;
 +
@@ -389,20 +440,16 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	fall = aw21024_pattern_time_code(pattern[2].delta_t);
 +	off = aw21024_pattern_time_code(pattern[3].delta_t);
 +	rpt = repeat < 0 ? AW21024_PATTERN_REPEAT_FOREVER : repeat;
-+	color[component] = AW21024_MAX_BRIGHTNESS;
-+
 +	mutex_lock(&chip->mutex);
 +
-+	if (chip->pattern_led && chip->pattern_led != led) {
-+		ret = -EBUSY;
-+		goto out_unlock;
-+	}
++	chip->pattern_leds |= BIT(led->num);
++	aw21024_pattern_masks(chip, &groups, color);
 +
 +	ret = regmap_write(chip->regmap, AW21024_REG_PATGO, 0x00);
 +	if (ret)
 +		goto out_unlock;
 +
-+	ret = regmap_write(chip->regmap, AW21024_REG_GCFG0, BIT(group));
++	ret = regmap_write(chip->regmap, AW21024_REG_GCFG0, groups);
 +	if (ret)
 +		goto out_unlock;
 +
@@ -457,9 +504,9 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	if (ret)
 +		goto out_unlock;
 +
-+	chip->pattern_led = led;
-+
 +out_unlock:
++	if (ret)
++		chip->pattern_leds &= ~BIT(led->num);
 +	mutex_unlock(&chip->mutex);
 +
 +	return ret;

@@ -40,6 +40,19 @@ define Package/ledhwbmon/description
   brightness value is printed each time the brightness changes.
 endef
 
+define Package/ALED
+  $(Package/leds/default)
+  TITLE:=Monitoring and configuring hardware LED pattern brightness
+  DEPENDS:=+kmod-ledtrig-pattern
+endef
+
+define Package/ALED/description
+  This program monitors LED brightness level changes having its origin
+  in hardware/firmware, i.e. outside of kernel control. It can also
+  configure hardware LED breathing patterns through the Linux pattern
+  trigger hw_pattern interface.
+endef
+
 MAKE_FLAGS = \
 	ARCH="$(LINUX_KARCH)" \
 	CROSS_COMPILE="$(TARGET_CROSS)" \
@@ -69,5 +82,12 @@ define Package/ledhwbmon/install
 		$(1)/usr/bin/ledhwbmon
 endef
 
+define Package/ALED/install
+	$(INSTALL_DIR) $(1)/usr/bin
+	$(INSTALL_BIN) $(LINUX_DIR)/tools/leds/ALED \
+		$(1)/usr/bin/ALED
+endef
+
 $(eval $(call BuildPackage,ledumon))
 $(eval $(call BuildPackage,ledhwbmon))
+$(eval $(call BuildPackage,ALED))
