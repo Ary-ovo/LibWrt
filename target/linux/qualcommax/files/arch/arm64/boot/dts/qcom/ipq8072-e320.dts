@@ -209,122 +209,122 @@
 
 		led@0 {
 			reg = <0>;
-			label = "aw21024:ch0";
+			label = "aw21024:ch0";	// LED strip
 		};
 
 		led@1 {
 			reg = <1>;
-			label = "aw21024:ch1";
+			label = "aw21024:ch1";	// LED strip
 		};
 
 		led@2 {
 			reg = <2>;
-			label = "aw21024:ch2";
+			label = "aw21024:ch2";	// LED strip
 		};
 
 		led@3 {
 			reg = <3>;
-			label = "aw21024:ch3";
+			label = "aw21024:ch3";	// LED strip
 		};
 
 		led@4 {
 			reg = <4>;
-			label = "aw21024:ch4";
+			label = "aw21024:ch4";	// LED strip
 		};
 
 		led@5 {
 			reg = <5>;
-			label = "aw21024:ch5";
+			label = "aw21024:ch5";	// LED strip
 		};
 
 		led@6 {
 			reg = <6>;
-			label = "aw21024:ch6";
+			label = "aw21024:ch6";	// LED strip
 		};
 
 		led@7 {
 			reg = <7>;
-			label = "aw21024:ch7";
+			label = "aw21024:ch7";	// LED strip
 		};
 
 		led@8 {
 			reg = <8>;
-			label = "aw21024:ch8";
+			label = "aw21024:ch8";	// LED strip
 		};
 
 		led@9 {
 			reg = <9>;
-			label = "aw21024:ch9";
+			label = "aw21024:ch9";	// LED strip
 		};
 
 		led@10 {
 			reg = <10>;
-			label = "aw21024:ch10";
+			label = "aw21024:ch10";	// LED strip
 		};
 
 		led@11 {
 			reg = <11>;
-			label = "aw21024:ch11";
+			label = "aw21024:ch11";	// LED strip
 		};
 
 		led@12 {
 			reg = <12>;
-			label = "aw21024:ch12";
+			label = "aw21024:ch12";	// LED strip
 		};
 
 		led@13 {
 			reg = <13>;
-			label = "aw21024:ch13";
+			label = "aw21024:ch13";	// LED strip
 		};
 
 		led@14 {
 			reg = <14>;
-			label = "aw21024:ch14";
+			label = "aw21024:ch14";	// LED strip
 		};
 
 		led@15 {
 			reg = <15>;
-			label = "aw21024:ch15";
+			label = "aw21024:ch15";	// LED strip
 		};
 
 		led@16 {
 			reg = <16>;
-			label = "aw21024:ch16";
+			label = "aw21024:ch16";	// LED strip
 		};
 
 		led@17 {
 			reg = <17>;
-			label = "aw21024:ch17";
+			label = "aw21024:ch17";	// LED strip
 		};
 
 		led@18 {
 			reg = <18>;
-			label = "aw21024:ch18";
+			label = "aw21024:ch18";	// PHY 3 ACTIVE LED
 		};
 
 		led@19 {
 			reg = <19>;
-			label = "aw21024:ch19";
+			label = "aw21024:ch19";	// PHY 2 ACTIVE LED
 		};
 
 		led@20 {
 			reg = <20>;
-			label = "aw21024:ch20";
+			label = "aw21024:ch20";	// PHY 1 ACTIVE LED
 		};
 
 		led@21 {
 			reg = <21>;
-			label = "aw21024:ch21";
+			label = "aw21024:ch21";	// PHY 0 ACTIVE LED
 		};
 
 		led@22 {
 			reg = <22>;
-			label = "aw21024:ch22";
+			label = "aw21024:ch22";	// LOGO LED
 		};
 
 		led@23 {
 			reg = <23>;
-			label = "aw21024:ch23";
+			label = "aw21024:ch23";	// LOGO LED
 		};
 	};
 };

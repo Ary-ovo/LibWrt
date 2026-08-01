@@ -1,0 +1,15 @@
+{
+	"admin/services/minifan": {
+		"title": "Mini Fan",
+		"order": 80,
+		"action": {
+			"type": "view",
+			"path": "minifan/index"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-minifan"
+			]
+		}
+	}
+}

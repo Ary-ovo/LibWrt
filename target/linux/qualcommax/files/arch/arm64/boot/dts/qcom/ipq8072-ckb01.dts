@@ -136,15 +136,10 @@
 				read-only;
 			};
 
-			partition@400000 {
+			firmware: partition@400000 {
 				compatible = "denx,fit";
-				label = "0:HLOS";
-				reg = <0x400000 0x800000>;
-			};
-
-			partition@c00000 {
-				label = "rootfs";
-				reg = <0xc00000 0x2800000>;
+				label = "firmware";
+				reg = <0x00400000 0x03c00000>;
 			};
 		};
 	};

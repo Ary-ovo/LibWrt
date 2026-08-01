@@ -16,8 +16,8 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
  .../bindings/leds/awinic,aw21024.yaml        |  81 ++++++
  drivers/leds/Kconfig                         |  11 +
  drivers/leds/Makefile                        |   1 +
- drivers/leds/leds-aw21024.c                  | 355 ++++++++++++++++++
- 4 files changed, 449 insertions(+)
+ drivers/leds/leds-aw21024.c                  | 614 ++++++++++++++++++
+ 4 files changed, 708 insertions(+)
  create mode 100644 Documentation/devicetree/bindings/leds/awinic,aw21024.yaml
  create mode 100644 drivers/leds/leds-aw21024.c
 
@@ -91,9 +91,9 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +        #address-cells = <1>;
 +        #size-cells = <0>;
 +
-+        led-controller@28 {
++        led-controller@30 {
 +            compatible = "awinic,aw21024";
-+            reg = <0x28>;
++            reg = <0x30>;
 +            enable-gpios = <&gpio 7 GPIO_ACTIVE_HIGH>;
 +            #address-cells = <1>;
 +            #size-cells = <0>;
@@ -138,7 +138,7 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
  obj-$(CONFIG_LEDS_BD2606MVV)		+= leds-bd2606mvv.o
 --- /dev/null
 +++ b/drivers/leds/leds-aw21024.c
-@@ -0,0 +1,355 @@
+@@ -0,0 +1,614 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Awinic AW21024 LED driver
@@ -155,6 +155,9 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +#include <linux/gpio/consumer.h>
 +#include <linux/i2c.h>
 +#include <linux/leds.h>
++#include <linux/limits.h>
++#include <linux/math.h>
++#include <linux/minmax.h>
 +#include <linux/mod_devicetable.h>
 +#include <linux/module.h>
 +#include <linux/mutex.h>
@@ -167,8 +170,12 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +#define AW21024_DEFAULT_DC_CURRENT		255
 +#define AW21024_DEFAULT_GLOBAL_CURRENT		255
 +
-+/* Called BR0, BR1, ..., BR23 in the datasheet. */
-+#define AW21024_REG_BRIGHTNESS(led)		(0x01 + (led))
++/*
++ * Brightness registers are split into BRx_L and BRx_H.  The driver keeps the
++ * chip in the default 8-bit brightness mode and writes BRx_H as zero.
++ */
++#define AW21024_REG_BRIGHTNESS_L(led)		(0x01 + (led) * 2)
++#define AW21024_REG_BRIGHTNESS_H(led)		(0x02 + (led) * 2)
 +
 +/* Write 0x00 to update brightness registers. */
 +#define AW21024_REG_UPDATE			0x49
@@ -178,14 +185,39 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +
 +#define AW21024_REG_GCR0			0x00
 +#define AW21024_REG_GCC				0x6e
++#define AW21024_REG_GCR2			0x7a
 +#define AW21024_REG_VERSION			0x7e
 +#define AW21024_REG_SW_RESET			0x7f
-+#define AW21024_REG_MAX				AW21024_REG_SW_RESET
++#define AW21024_REG_PATCFG			0xa0
++#define AW21024_REG_PATGO			0xa1
++#define AW21024_REG_PATT0			0xa2
++#define AW21024_REG_PATT1			0xa3
++#define AW21024_REG_PATT2			0xa4
++#define AW21024_REG_PATT3			0xa5
++#define AW21024_REG_FADEH			0xa6
++#define AW21024_REG_FADEL			0xa7
++#define AW21024_REG_GCOLR			0xa8
++#define AW21024_REG_GCOLG			0xa9
++#define AW21024_REG_GCOLB			0xaa
++#define AW21024_REG_GCFG0			0xab
++#define AW21024_REG_GCFG1			0xac
++#define AW21024_REG_MAX				AW21024_REG_GCFG1
 +
 +#define AW21024_GCR0_CHIPEN			BIT(0)
 +#define AW21024_CHIP_ID				0x18
-+#define AW21024_CHIP_VERSION			0xa8
++#define AW21024_CHIP_VERSION			0x88
 +#define AW21024_SW_RESET			0x00
++#define AW21024_GCR2_RGBMD			BIT(0)
++#define AW21024_GCFG1_GCOLDIS			BIT(4)
++#define AW21024_PATTERN_GROUP_SIZE		3
++#define AW21024_PATTERN_NUM_GROUPS		8
++#define AW21024_PATTERN_REPEAT_FOREVER		0
++#define AW21024_PATTERN_MAX_REPEAT		0xfff
++#define AW21024_PATTERN_STATE_RUN		BIT(1)
++#define AW21024_PATTERN_GO_RUN			BIT(0)
++#define AW21024_PATTERN_CFG_PATEN		BIT(0)
++#define AW21024_PATTERN_CFG_PATMD		BIT(1)
++#define AW21024_PATTERN_CFG_RAMPE		BIT(2)
 +
 +struct aw21024_led {
 +	struct led_classdev cdev;
@@ -200,8 +232,73 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	struct gpio_desc *hwen;
 +	struct regulator *vled;
 +	u32 num_leds;
++	struct aw21024_led *pattern_led;
 +	struct aw21024_led leds[] __counted_by(num_leds);
 +};
++
++struct aw21024_pattern_time {
++	u32 ms;
++	u8 code;
++};
++
++static const struct aw21024_pattern_time aw21024_pattern_times[] = {
++	{ 0, 0x0 },
++	{ 40, 0x0 },
++	{ 130, 0x1 },
++	{ 260, 0x2 },
++	{ 380, 0x3 },
++	{ 510, 0x4 },
++	{ 770, 0x5 },
++	{ 1040, 0x6 },
++	{ 1600, 0x7 },
++	{ 2100, 0x8 },
++	{ 2600, 0x9 },
++	{ 3100, 0xa },
++	{ 4200, 0xb },
++	{ 5200, 0xc },
++	{ 6200, 0xd },
++	{ 7300, 0xe },
++	{ 8300, 0xf },
++};
++
++static u8 aw21024_pattern_time_code(u32 ms)
++{
++	u32 best_delta = UINT_MAX;
++	u8 best = 0;
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(aw21024_pattern_times); i++) {
++		u32 delta = abs_diff(ms, aw21024_pattern_times[i].ms);
++
++		if (delta < best_delta) {
++			best_delta = delta;
++			best = aw21024_pattern_times[i].code;
++		}
++	}
++
++	return best;
++}
++
++static int aw21024_pattern_disable(struct aw21024 *chip)
++{
++	int ret;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_PATGO, 0x00);
++	if (ret)
++		return ret;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_PATCFG, 0x00);
++	if (ret)
++		return ret;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_GCFG0, 0x00);
++	if (ret)
++		return ret;
++
++	chip->pattern_led = NULL;
++
++	return 0;
++}
 +
 +static int aw21024_brightness_set(struct led_classdev *cdev,
 +				  enum led_brightness brightness)
@@ -212,12 +309,155 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +
 +	mutex_lock(&chip->mutex);
 +
-+	ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS(led->num),
++	if (chip->pattern_led == led) {
++		ret = aw21024_pattern_disable(chip);
++		if (ret)
++			goto out_unlock;
++	}
++
++	ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS_L(led->num),
 +			   brightness);
 +	if (ret)
 +		goto out_unlock;
 +
++	ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS_H(led->num),
++			   0x00);
++	if (ret)
++		goto out_unlock;
++
 +	ret = regmap_write(chip->regmap, AW21024_REG_UPDATE, 0x00);
++
++out_unlock:
++	mutex_unlock(&chip->mutex);
++
++	return ret;
++}
++
++static int aw21024_pattern_clear(struct led_classdev *cdev)
++{
++	struct aw21024_led *led = container_of(cdev, struct aw21024_led, cdev);
++	struct aw21024 *chip = led->chip;
++	int ret;
++
++	mutex_lock(&chip->mutex);
++
++	if (chip->pattern_led == led)
++		ret = aw21024_pattern_disable(chip);
++	else
++		ret = 0;
++
++	mutex_unlock(&chip->mutex);
++
++	return ret;
++}
++
++static int aw21024_pattern_set(struct led_classdev *cdev,
++			       struct led_pattern *pattern, u32 len,
++			       int repeat)
++{
++	struct aw21024_led *led = container_of(cdev, struct aw21024_led, cdev);
++	struct aw21024 *chip = led->chip;
++	u8 rise, on, fall, off;
++	u8 high, low;
++	u8 color[AW21024_PATTERN_GROUP_SIZE] = {};
++	u32 group = led->num / AW21024_PATTERN_GROUP_SIZE;
++	u32 component = led->num % AW21024_PATTERN_GROUP_SIZE;
++	u32 rpt;
++	int ret;
++
++	/*
++	 * The chip has one global breathing pattern controller.  Expose it as a
++	 * four-tuple Linux pattern:
++	 *   low/rise-time, high/on-time, low/fall-time, low/off-time
++	 */
++	if (len != 4)
++		return -EINVAL;
++
++	if (pattern[0].brightness > pattern[1].brightness ||
++	    pattern[2].brightness > pattern[1].brightness ||
++	    pattern[3].brightness > pattern[1].brightness)
++		return -EINVAL;
++
++	if (repeat > AW21024_PATTERN_MAX_REPEAT)
++		return -EINVAL;
++
++	low = min3(pattern[0].brightness, pattern[2].brightness,
++		   pattern[3].brightness);
++	high = pattern[1].brightness;
++	rise = aw21024_pattern_time_code(pattern[0].delta_t);
++	on = aw21024_pattern_time_code(pattern[1].delta_t);
++	fall = aw21024_pattern_time_code(pattern[2].delta_t);
++	off = aw21024_pattern_time_code(pattern[3].delta_t);
++	rpt = repeat < 0 ? AW21024_PATTERN_REPEAT_FOREVER : repeat;
++	color[component] = AW21024_MAX_BRIGHTNESS;
++
++	mutex_lock(&chip->mutex);
++
++	if (chip->pattern_led && chip->pattern_led != led) {
++		ret = -EBUSY;
++		goto out_unlock;
++	}
++
++	ret = regmap_write(chip->regmap, AW21024_REG_PATGO, 0x00);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_GCFG0, BIT(group));
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_GCOLR, color[0]);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_GCOLG, color[1]);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_GCOLB, color[2]);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_FADEL, low);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_FADEH, high);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_PATT0,
++			   (rise << 4) | on);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_PATT1,
++			   (fall << 4) | off);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_PATT2,
++			   (rpt >> 8) & 0x0f);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_PATT3, rpt & 0xff);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_PATCFG,
++			   AW21024_PATTERN_CFG_PATEN |
++			   AW21024_PATTERN_CFG_PATMD |
++			   AW21024_PATTERN_CFG_RAMPE);
++	if (ret)
++		goto out_unlock;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_PATGO,
++			   AW21024_PATTERN_GO_RUN);
++	if (ret)
++		goto out_unlock;
++
++	chip->pattern_led = led;
 +
 +out_unlock:
 +	mutex_unlock(&chip->mutex);
@@ -270,7 +510,7 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	return 0;
 +}
 +
-+static int aw21024_chip_init(const struct aw21024 *const chip)
++static int aw21024_chip_init(struct aw21024 *chip)
 +{
 +	int ret;
 +	int i;
@@ -285,14 +525,31 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	if (ret)
 +		return ret;
 +
++	ret = regmap_write(chip->regmap, AW21024_REG_GCR2, 0x00);
++	if (ret)
++		return ret;
++
++	ret = aw21024_pattern_disable(chip);
++	if (ret)
++		return ret;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_GCFG1, 0x00);
++	if (ret)
++		return ret;
++
 +	for (i = 0; i < AW21024_NUM_CHANNELS; i++) {
 +		ret = regmap_write(chip->regmap, AW21024_REG_DC_CURRENT(i),
 +				   AW21024_DEFAULT_DC_CURRENT);
 +		if (ret)
 +			return ret;
 +
-+		ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS(i),
++		ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS_L(i),
 +				   LED_OFF);
++		if (ret)
++			return ret;
++
++		ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS_H(i),
++				   0x00);
 +		if (ret)
 +			return ret;
 +	}
@@ -378,6 +635,8 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +		led->num = source;
 +		led->chip = chip;
 +		led->cdev.brightness_set_blocking = aw21024_brightness_set;
++		led->cdev.pattern_set = aw21024_pattern_set;
++		led->cdev.pattern_clear = aw21024_pattern_clear;
 +		led->cdev.max_brightness = AW21024_MAX_BRIGHTNESS;
 +		init_data.fwnode = child;
 +

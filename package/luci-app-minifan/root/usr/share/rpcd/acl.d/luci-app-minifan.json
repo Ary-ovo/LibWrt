@@ -1,0 +1,15 @@
+{
+	"luci-app-minifan": {
+		"description": "Grant access to the Mini Fan configuration",
+		"read": {
+			"uci": [
+				"minifan"
+			]
+		},
+		"write": {
+			"uci": [
+				"minifan"
+			]
+		}
+	}
+}
