@@ -1,9 +1,7 @@
 config led
 	option enabled '1'
-	option label 'AW21024 channel 0'
-	list leds 'aw21024:ch0'
+	option label 'LED STRIP'
 	option mode 'pattern'
-	option brightness '255'
 	option repeat '-1'
 	option p0_brightness '0'
 	option p0_time '1000'
@@ -13,3 +11,105 @@ config led
 	option p2_time '1000'
 	option p3_brightness '0'
 	option p3_time '500'
+	list leds 'aw21024:ch0'
+	list leds 'aw21024:ch1'
+	list leds 'aw21024:ch10'
+	list leds 'aw21024:ch11'
+	list leds 'aw21024:ch12'
+	list leds 'aw21024:ch13'
+	list leds 'aw21024:ch14'
+	list leds 'aw21024:ch15'
+	list leds 'aw21024:ch16'
+	list leds 'aw21024:ch17'
+	list leds 'aw21024:ch2'
+	list leds 'aw21024:ch3'
+	list leds 'aw21024:ch4'
+	list leds 'aw21024:ch5'
+	list leds 'aw21024:ch6'
+	list leds 'aw21024:ch7'
+	list leds 'aw21024:ch8'
+	list leds 'aw21024:ch9'
+
+config led
+	option enabled '1'
+	option mode 'event'
+	option label 'PHY1 STATE LED'
+	option event_trigger 'netdev'
+	option event_device 'lan1'
+	list leds 'aw21024:ch18'
+	list event_mode 'link'
+
+config led
+	option enabled '1'
+	option label 'PHY2 STATE LED'
+	option mode 'event'
+	option event_trigger 'netdev'
+	option event_device 'lan2'
+	list leds 'aw21024:ch19'
+	list event_mode 'link'
+
+config led
+	option enabled '1'
+	option label 'PHY3 STATE LED'
+	option mode 'event'
+	option event_trigger 'netdev'
+	option event_device 'lan3'
+	list leds 'aw21024:ch20'
+	list event_mode 'link'
+
+config led
+	option enabled '1'
+	option label 'PHY4 STATE LED'
+	option mode 'event'
+	option event_trigger 'netdev'
+	option event_device 'lan4'
+	list leds 'aw21024:ch21'
+	list event_mode 'link'
+
+config led
+	option enabled '1'
+	option label 'LOGO'
+	list leds 'aw21024:ch22'
+	list leds 'aw21024:ch23'
+	option mode 'steady'
+	option brightness '255'
+
+config led
+	option enabled '1'
+	list leds 'red:modem'
+	option mode 'steady'
+	option brightness '255'
+
+config led
+	option enabled '1'
+	list leds 'blue:wifi'
+	option mode 'event'
+	option event_trigger 'netdev'
+	option event_device 'phy0-ap0'
+	list event_mode 'link'
+
+config led
+	option enabled '1'
+	list leds 'blue:ss0'
+	list leds 'blue:ss1'
+	list leds 'blue:ss2'
+	list leds 'blue:ss3'
+	option mode 'steady'
+	option brightness '255'
+
+config led
+	option enabled '1'
+	option mode 'steady'
+	option brightness '255'
+	list leds 'green:mc400'
+	list leds 'green:modem'
+	list leds 'mmc0::'
+	list leds 'red:attn'
+	list leds 'red:mc400'
+
+config led
+	option enabled '1'
+	list leds 'green:vpn'
+	option mode 'event'
+	option event_trigger 'heartbeat'
+

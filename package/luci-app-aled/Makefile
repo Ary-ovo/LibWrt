@@ -9,6 +9,10 @@ LUCI_DESCRIPTION:=Configure hardware LED brightness and breathing patterns
 LUCI_DEPENDS:=+luci-base +ALED +kmod-ledtrig-pattern
 LUCI_PKGARCH:=all
 
+define Package/luci-app-aled/conffiles
+/etc/config/aled
+endef
+
 PKG_LICENSE:=Apache-2.0
 LUCI_MAINTAINER:=xiaoyan
 
