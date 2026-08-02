@@ -62,6 +62,11 @@
 			label = "blue:vpn";
 			gpios = <&tlmm 1 GPIO_ACTIVE_HIGH>;
 		};
+		
+		vpn-green {
+			label = "green:vpn";
+			gpios = <&tlmm 11 GPIO_ACTIVE_HIGH>;
+		};
 
 		mc400-green {
 			label = "green:mc400";
@@ -71,11 +76,6 @@
 		mc400-red {
 			label = "red:mc400";
 			gpios = <&tlmm 9 GPIO_ACTIVE_HIGH>;
-		};
-
-		wan {
-			label = "green:wan";
-			gpios = <&tlmm 11 GPIO_ACTIVE_HIGH>;
 		};
 
 		modem-red {
@@ -299,22 +299,22 @@
 
 		led@18 {
 			reg = <18>;
-			label = "aw21024:ch18";	// PHY 3 ACTIVE LED
+			label = "aw21024:ch18";	// PHY 4 ACTIVE LED
 		};
 
 		led@19 {
 			reg = <19>;
-			label = "aw21024:ch19";	// PHY 2 ACTIVE LED
+			label = "aw21024:ch19";	// PHY 3 ACTIVE LED
 		};
 
 		led@20 {
 			reg = <20>;
-			label = "aw21024:ch20";	// PHY 1 ACTIVE LED
+			label = "aw21024:ch20";	// PHY 2 ACTIVE LED
 		};
 
 		led@21 {
 			reg = <21>;
-			label = "aw21024:ch21";	// PHY 0 ACTIVE LED
+			label = "aw21024:ch21";	// PHY 1 ACTIVE LED
 		};
 
 		led@22 {

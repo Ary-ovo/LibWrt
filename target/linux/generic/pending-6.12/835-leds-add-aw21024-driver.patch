@@ -138,7 +138,7 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
  obj-$(CONFIG_LEDS_BD2606MVV)		+= leds-bd2606mvv.o
 --- /dev/null
 +++ b/drivers/leds/leds-aw21024.c
-@@ -0,0 +1,614 @@
+@@ -0,0 +1,701 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Awinic AW21024 LED driver
@@ -154,6 +154,7 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +#include <linux/err.h>
 +#include <linux/gpio/consumer.h>
 +#include <linux/i2c.h>
++#include <linux/kstrtox.h>
 +#include <linux/leds.h>
 +#include <linux/limits.h>
 +#include <linux/math.h>
@@ -164,18 +165,14 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +#include <linux/property.h>
 +#include <linux/regmap.h>
 +#include <linux/regulator/consumer.h>
++#include <linux/sysfs.h>
 +
 +#define AW21024_NUM_CHANNELS			24
 +#define AW21024_MAX_BRIGHTNESS			255
 +#define AW21024_DEFAULT_DC_CURRENT		255
 +#define AW21024_DEFAULT_GLOBAL_CURRENT		255
 +
-+/*
-+ * Brightness registers are split into BRx_L and BRx_H.  The driver keeps the
-+ * chip in the default 8-bit brightness mode and writes BRx_H as zero.
-+ */
-+#define AW21024_REG_BRIGHTNESS_L(led)		(0x01 + (led) * 2)
-+#define AW21024_REG_BRIGHTNESS_H(led)		(0x02 + (led) * 2)
++#define AW21024_REG_BRIGHTNESS(led)		(0x01 + (led))
 +
 +/* Write 0x00 to update brightness registers. */
 +#define AW21024_REG_UPDATE			0x49
@@ -185,6 +182,7 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +
 +#define AW21024_REG_GCR0			0x00
 +#define AW21024_REG_GCC				0x6e
++#define AW21024_REG_SSCR			0x78
 +#define AW21024_REG_GCR2			0x7a
 +#define AW21024_REG_VERSION			0x7e
 +#define AW21024_REG_SW_RESET			0x7f
@@ -204,6 +202,7 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +#define AW21024_REG_MAX				AW21024_REG_GCFG1
 +
 +#define AW21024_GCR0_CHIPEN			BIT(0)
++#define AW21024_GCR0_DEFAULT			AW21024_GCR0_CHIPEN
 +#define AW21024_CHIP_ID				0x18
 +#define AW21024_CHIP_VERSION			0x88
 +#define AW21024_SW_RESET			0x00
@@ -369,13 +368,8 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +			goto out_unlock;
 +	}
 +
-+	ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS_L(led->num),
++	ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS(led->num),
 +			   brightness);
-+	if (ret)
-+		goto out_unlock;
-+
-+	ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS_H(led->num),
-+			   0x00);
 +	if (ret)
 +		goto out_unlock;
 +
@@ -512,6 +506,52 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	return ret;
 +}
 +
++static ssize_t chip_enable_show(struct device *dev,
++				struct device_attribute *attr, char *buf)
++{
++	struct aw21024 *chip = i2c_get_clientdata(to_i2c_client(dev));
++	unsigned int value;
++	int ret;
++
++	mutex_lock(&chip->mutex);
++	ret = regmap_read(chip->regmap, AW21024_REG_GCR0, &value);
++	mutex_unlock(&chip->mutex);
++	if (ret)
++		return ret;
++
++	return sysfs_emit(buf, "%u\n", !!(value & AW21024_GCR0_CHIPEN));
++}
++
++static ssize_t chip_enable_store(struct device *dev,
++				 struct device_attribute *attr,
++				 const char *buf, size_t count)
++{
++	struct aw21024 *chip = i2c_get_clientdata(to_i2c_client(dev));
++	bool enable;
++	int ret;
++
++	ret = kstrtobool(buf, &enable);
++	if (ret)
++		return ret;
++
++	mutex_lock(&chip->mutex);
++	ret = regmap_update_bits(chip->regmap, AW21024_REG_GCR0,
++				 AW21024_GCR0_CHIPEN,
++				 enable ? AW21024_GCR0_CHIPEN : 0);
++	mutex_unlock(&chip->mutex);
++	if (ret)
++		return ret;
++
++	return count;
++}
++static DEVICE_ATTR_RW(chip_enable);
++
++static struct attribute *aw21024_attrs[] = {
++	&dev_attr_chip_enable.attr,
++	NULL,
++};
++ATTRIBUTE_GROUPS(aw21024);
++
 +static int aw21024_chip_reset(const struct aw21024 *const chip)
 +{
 +	int ret;
@@ -533,7 +573,7 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	int ret;
 +
 +	ret = regmap_write(chip->regmap, AW21024_REG_GCR0,
-+			   AW21024_GCR0_CHIPEN);
++			   AW21024_GCR0_DEFAULT);
 +	if (ret)
 +		return dev_err_probe(dev, ret, "Failed to enable chip\n");
 +
@@ -563,7 +603,7 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	int i;
 +
 +	ret = regmap_write(chip->regmap, AW21024_REG_GCR0,
-+			   AW21024_GCR0_CHIPEN);
++			   AW21024_GCR0_DEFAULT);
 +	if (ret)
 +		return ret;
 +
@@ -573,6 +613,10 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +		return ret;
 +
 +	ret = regmap_write(chip->regmap, AW21024_REG_GCR2, 0x00);
++	if (ret)
++		return ret;
++
++	ret = regmap_write(chip->regmap, AW21024_REG_SSCR, 0x00);
 +	if (ret)
 +		return ret;
 +
@@ -590,13 +634,8 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +		if (ret)
 +			return ret;
 +
-+		ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS_L(i),
++		ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS(i),
 +				   LED_OFF);
-+		if (ret)
-+			return ret;
-+
-+		ret = regmap_write(chip->regmap, AW21024_REG_BRIGHTNESS_H(i),
-+				   0x00);
 +		if (ret)
 +			return ret;
 +	}
@@ -791,6 +830,7 @@ Signed-off-by: Lin Xiaoyan <linxiaoyan@example.com>
 +	.driver = {
 +		.name = "aw21024",
 +		.of_match_table = aw21024_match_table,
++		.dev_groups = aw21024_groups,
 +	},
 +	.probe = aw21024_probe,
 +	.id_table = aw21024_id,

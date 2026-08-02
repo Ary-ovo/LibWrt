@@ -4,6 +4,7 @@ START=98
 USE_PROCD=1
 
 STATE_FILE="/var/run/aled.state"
+SWITCH_FILE="/var/run/aled.switches"
 ALED_TARGET_SEEN=0
 ALED_NETDEV_LINK=0
 ALED_NETDEV_TX=0
@@ -15,8 +16,17 @@ write_attr() {
 	local value="$3"
 	local path="/sys/class/leds/$led/$attr"
 
-	[ -e "$path" ] || return 1
-	printf '%s' "$value" > "$path"
+	if [ ! -e "$path" ]; then
+		logger -t aled "skip $led/$attr: missing"
+		return 1
+	fi
+
+	if ! printf '%s' "$value" > "$path"; then
+		logger -t aled "failed to write $led/$attr=$value"
+		return 1
+	fi
+
+	return 0
 }
 
 has_word() {
@@ -57,6 +67,22 @@ stop_led() {
 	write_attr "$led" brightness 0
 }
 
+set_led_driver() {
+	local led="$1"
+	local enabled="$2"
+	local path="/sys/class/leds/$led/device/chip_enable"
+
+	[ -n "$led" ] || return 0
+	[ -w "$path" ] || return 0
+
+	if ! printf '%s' "$enabled" > "$path"; then
+		logger -t aled "failed to write chip_enable=$enabled for $led"
+		return 1
+	fi
+
+	[ "$enabled" = 0 ] && echo "$path" >> "$SWITCH_FILE"
+}
+
 remember_led() {
 	local led="$1"
 
@@ -74,6 +100,29 @@ stop_known_leds() {
 	done < "$STATE_FILE"
 
 	rm -f "$STATE_FILE"
+}
+
+disable_known_led_drivers() {
+	local led
+
+	[ -r "$STATE_FILE" ] || return 0
+
+	while read -r led; do
+		set_led_driver "$led" 0
+	done < "$STATE_FILE"
+}
+
+restore_led_drivers() {
+	local path
+
+	[ -s "$SWITCH_FILE" ] || return 0
+
+	sort -u "$SWITCH_FILE" -o "$SWITCH_FILE"
+	while read -r path; do
+		[ -w "$path" ] && printf '1' > "$path"
+	done < "$SWITCH_FILE"
+
+	rm -f "$SWITCH_FILE"
 }
 
 has_trigger() {
@@ -102,6 +151,7 @@ apply_target() {
 	[ -n "$name" ] || return 0
 	[ -d "/sys/class/leds/$name" ] || return 0
 
+	set_led_driver "$name" 1
 	remember_led "$name"
 	logger -t aled "apply $mode to $name"
 
@@ -143,6 +193,7 @@ apply_target() {
 					write_attr "$name" delay_off "$delay_off"
 					;;
 				netdev)
+					logger -t aled "bind $name to netdev=$event_device modes=${event_mode:-list}"
 					write_attr "$name" device_name "$event_device"
 					ALED_NETDEV_LINK=0
 					ALED_NETDEV_TX=0
@@ -151,6 +202,7 @@ apply_target() {
 					[ -n "$event_mode" ] && has_word link $event_mode && ALED_NETDEV_LINK=1
 					[ -n "$event_mode" ] && has_word tx $event_mode && ALED_NETDEV_TX=1
 					[ -n "$event_mode" ] && has_word rx $event_mode && ALED_NETDEV_RX=1
+					logger -t aled "netdev flags for $name: link=$ALED_NETDEV_LINK tx=$ALED_NETDEV_TX rx=$ALED_NETDEV_RX"
 					write_attr "$name" link "$ALED_NETDEV_LINK"
 					write_attr "$name" tx "$ALED_NETDEV_TX"
 					write_attr "$name" rx "$ALED_NETDEV_RX"
@@ -173,6 +225,52 @@ stop_list_target() {
 
 	ALED_TARGET_SEEN=1
 	stop_led "$name"
+}
+
+disable_driver_list_target() {
+	local name="$1"
+
+	ALED_TARGET_SEEN=1
+	set_led_driver "$name" 0
+}
+
+disable_section_drivers() {
+	local section="$1"
+	local enabled name leds legacy_name
+
+	config_get_bool enabled "$section" enabled 0
+	[ "$enabled" -eq 1 ] || return 0
+
+	config_get name "$section" name
+	config_get leds "$section" leds
+
+	ALED_TARGET_SEEN=0
+	config_list_foreach "$section" leds disable_driver_list_target
+	if [ "$ALED_TARGET_SEEN" -eq 0 ]; then
+		for legacy_name in $leds; do
+			disable_driver_list_target "$legacy_name"
+		done
+	fi
+
+	[ "$ALED_TARGET_SEEN" -eq 0 ] && set_led_driver "$name" 0
+}
+
+stop_section_leds() {
+	local section="$1"
+	local name leds legacy_name
+
+	config_get name "$section" name
+	config_get leds "$section" leds
+
+	ALED_TARGET_SEEN=0
+	config_list_foreach "$section" leds stop_list_target
+	if [ "$ALED_TARGET_SEEN" -eq 0 ]; then
+		for legacy_name in $leds; do
+			stop_list_target "$legacy_name"
+		done
+	fi
+
+	[ "$ALED_TARGET_SEEN" -eq 0 ] && stop_led "$name"
 }
 
 apply_led() {
@@ -228,9 +326,14 @@ apply_led() {
 }
 
 start_service() {
-	stop_known_leds
-	: > "$STATE_FILE"
+	: > "$SWITCH_FILE"
 	config_load aled
+	disable_known_led_drivers
+	config_foreach disable_section_drivers led
+	restore_led_drivers
+	stop_known_leds
+	config_foreach stop_section_leds led
+	: > "$STATE_FILE"
 	config_foreach apply_led led
 	sort -u "$STATE_FILE" -o "$STATE_FILE"
 }
@@ -240,7 +343,10 @@ reload_service() {
 }
 
 stop_service() {
+	: > "$SWITCH_FILE"
+	disable_known_led_drivers
 	stop_known_leds
+	rm -f "$SWITCH_FILE"
 }
 
 service_triggers() {

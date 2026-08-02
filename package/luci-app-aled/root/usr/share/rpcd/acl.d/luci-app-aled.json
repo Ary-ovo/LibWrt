@@ -8,6 +8,9 @@
 			"file": {
 				"/sys/class/leds": [
 					"list"
+				],
+				"/sys/class/net": [
+					"list"
 				]
 			},
 			"ubus": {

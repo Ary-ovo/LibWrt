@@ -18,6 +18,21 @@ function listLeds() {
 	});
 }
 
+function listNetDevices() {
+	return fs.list('/sys/class/net').then(function(entries) {
+		var devices = [];
+
+		for (var i = 0; i < entries.length; i++)
+			if ((entries[i].type === 'directory' || entries[i].type === 'symlink') &&
+			    entries[i].name !== 'lo')
+				devices.push(entries[i].name);
+
+		return devices.sort();
+	}).catch(function() {
+		return [];
+	});
+}
+
 function addPatternOptions(section, tab, index) {
 	var b, t;
 
@@ -90,10 +105,15 @@ function ledChoicesForSection(option, section_id, cfgvalue) {
 
 return view.extend({
 	load: function() {
-		return listLeds();
+		return Promise.all([
+			listLeds(),
+			listNetDevices()
+		]);
 	},
 
-	render: function(leds) {
+	render: function(data) {
+		var leds = data[0];
+		var netdevs = data[1];
 		var m, s, o;
 
 		m = new form.Map('aled', _('ALED'),
@@ -196,8 +216,10 @@ return view.extend({
 		o.default = '500';
 		o.depends({ mode: 'event', event_trigger: 'timer' });
 
-		o = s.taboption('event', form.Value, 'event_device', _('Device'));
-		o.placeholder = 'eth0';
+		o = s.taboption('event', form.ListValue, 'event_device', _('Device'));
+		o.rmempty = false;
+		for (var i = 0; i < netdevs.length; i++)
+			o.value(netdevs[i]);
 		o.depends({ mode: 'event', event_trigger: 'netdev' });
 
 		o = s.taboption('event', form.MultiValue, 'event_mode', _('Network events'));
