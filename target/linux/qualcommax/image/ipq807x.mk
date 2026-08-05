@@ -386,15 +386,9 @@ define Device/oppo_ckb01
 	SOC := ipq8072
 
 	KERNEL_SIZE := 12288k
-	IMAGE_SIZE := 61440k
-
-	IMAGE/sysupgrade.bin := \
-		append-kernel | \
-		pad-to $$$$(KERNEL_SIZE) | \
-		append-rootfs | \
-		pad-rootfs | \
-		check-size | \
-		append-metadata
+	IMAGE_SIZE := 49152k
+	
+	IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
 
 	DEVICE_PACKAGES := \
 		ipq-wifi-oppo_ckb01

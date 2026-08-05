@@ -107,12 +107,12 @@ ipq807x_setup_macs()
 		;;
 	cradlepoint,e320)
 		wan_mac="$(mtd_get_mac_binary "0:art" 0x0)"
-		lan_mac="$(macaddr_add "$wan_mac" 1)"
+		lan_mac="$(macaddr_add "$wan_mac" 2)"
 		label_mac="$wan_mac"
 		;;
 	oppo,ckb01)
 		wan_mac="$(mtd_get_mac_binary "0:ART" 0x0)"
-		lan_mac="$(macaddr_add "$wan_mac" 1)"
+		lan_mac="$(macaddr_add "$wan_mac" 2)"
 		label_mac="$wan_mac"
 		;;
 	tplink,deco-x80-5g)

@@ -110,6 +110,7 @@ platform_do_upgrade() {
 		nand_do_upgrade "$1"
 		;;
 	cradlepoint,e320|\
+	oppo,ckb01|\
 	prpl,haze|\
 	qnap,301w)
 		CI_KERNPART="0:HLOS"
