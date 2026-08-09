@@ -111,6 +111,7 @@ platform_do_upgrade() {
 		;;
 	cradlepoint,e320|\
 	oppo,ckb01|\
+	inseego,fg2000|\
 	prpl,haze|\
 	qnap,301w)
 		CI_KERNPART="0:HLOS"

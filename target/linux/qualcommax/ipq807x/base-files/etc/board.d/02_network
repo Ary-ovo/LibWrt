@@ -141,6 +141,11 @@ ipq807x_setup_macs()
 		lan_mac=$(macaddr_add "$wan_mac" 1)
 		label_mac=$wan_mac
 		;;
+	inseego,fg2000)
+		wan_mac=$(dd if=/dev/mtdblock$(grep "0:ART" /proc/mtd | cut -d: -f1 | sed 's/mtd//') bs=1 count=12 skip=0 2>/dev/null | sed 's/\(..\)/\1:/g' | sed 's/:$//' || echo "00:00:00:00:00:00")
+		lan_mac=$(macaddr_add "$wan_mac" 2)
+		label_mac="$wan_mac"
+		;;
 	esac
 
 	[ -n "$lan_mac" ] && ucidef_set_interface_macaddr "lan" $lan_mac
